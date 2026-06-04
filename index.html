@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MIDI Synthesia Visualizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/15.0.4/Tone.js"
+        onerror="window._toneFailed=true"></script>
+<style>
+:root {
+  --bg: #080c12;
+  --surface: #0d1219;
+  --border: rgba(255,255,255,0.06);
+  --green: #00ff88;
+  --cyan: #00d4ff;
+  --amber: #ffaa00;
+  --red: #ff4466;
+  --purple: #aa66ff;
+  --white-key-w: 36px;
+  --black-key-w: 22px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+
+body {
+  background: var(--bg);
+  font-family: 'DM Mono', monospace;
+  color: #ccc;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* ── TOOLBAR ── */
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+#toolbar h1 {
+  font-family: 'Orbitron', monospace;
+  font-size: 0.75rem;
+  letter-spacing: 3px;
+  color: var(--green);
+  text-shadow: 0 0 12px var(--green);
+  white-space: nowrap;
+}
+
+.sep { width: 1px; height: 24px; background: var(--border); }
+
+.tb-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.65rem;
+  color: #555;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.btn {
+  font-family: 'Orbitron', monospace;
+  font-size: 0.6rem;
+  padding: 7px 14px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  transition: all 0.15s;
+}
+.btn-green { background: var(--green); color: #000; font-weight: 700; border-color: var(--green); }
+.btn-green:hover { box-shadow: 0 0 14px var(--green); }
+.btn-ghost { background: transparent; color: #555; border-color: #333; }
+.btn-ghost:hover { border-color: #666; color: #aaa; }
+.btn-amber { background: var(--amber); color: #000; font-weight: 700; border-color: var(--amber); }
+.btn-amber:hover { box-shadow: 0 0 14px var(--amber); }
+
+input[type=range] {
+  -webkit-appearance: none; width: 70px; height: 3px;
+  border-radius: 2px; background: #2a2a2a; outline: none;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--green); cursor: pointer;
+  box-shadow: 0 0 6px var(--green);
+}
+
+#file-input { display: none; }
+.file-label {
+  font-family: 'Orbitron', monospace;
+  font-size: 0.6rem;
+  padding: 7px 14px;
+  border: 1px dashed #444;
+  border-radius: 3px;
+  cursor: pointer;
+  letter-spacing: 1px;
+  color: #666;
+  transition: all 0.15s;
+  white-space: nowrap;
+}
+.file-label:hover { border-color: var(--cyan); color: var(--cyan); }
+
+#song-title {
+  font-size: 0.65rem;
+  color: #444;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#track-select {
+  background: #111;
+  color: #aaa;
+  border: 1px solid #333;
+  border-radius: 3px;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.65rem;
+  padding: 4px 8px;
+  outline: none;
+}
+
+/* ── LEGEND ── */
+#legend {
+  display: flex;
+  gap: 16px;
+  padding: 6px 16px;
+  background: rgba(0,0,0,0.3);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.leg { display: flex; align-items: center; gap: 5px; font-size: 0.6rem; color: #555; letter-spacing: 1px; }
+.leg-dot { width: 10px; height: 10px; border-radius: 2px; }
+
+/* ── CANVAS AREA ── */
+#canvas-wrap {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+canvas { position: absolute; top: 0; left: 0; }
+
+/* ── NOTATION OVERLAY ── */
+#notation-overlay {
+  position: absolute;
+  top: 8px; right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 10;
+}
+.notation-tag {
+  font-family: 'Orbitron', monospace;
+  font-size: 0.55rem;
+  padding: 3px 8px;
+  border-radius: 3px;
+  opacity: 0;
+  transition: opacity 0.2s;
+  letter-spacing: 1px;
+}
+.notation-tag.show { opacity: 1; }
+
+/* ── PIANO ── */
+#piano-section {
+  flex-shrink: 0;
+  position: relative;
+  height: 130px;
+  background: #0a0a0a;
+  overflow: hidden;
+}
+
+#piano-scroll {
+  display: flex;
+  height: 100%;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: flex-start;
+  padding-top: 0;
+}
+
+/* White keys */
+.wk {
+  position: relative;
+  width: var(--white-key-w);
+  height: 120px;
+  background: linear-gradient(180deg, #d8d8d8 0%, #f8f8f8 40%, #ffffff 100%);
+  border: 1px solid #777;
+  border-top: none;
+  border-radius: 0 0 5px 5px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 5px;
+  font-size: 0.5rem;
+  color: #aaa;
+  font-family: 'Orbitron', monospace;
+  cursor: pointer;
+  transition: background 0.05s;
+  z-index: 1;
+  margin-right: 1px;
+}
+.wk.active-green {
+  background: linear-gradient(180deg, #00ff88 0%, #33ffaa 100%);
+  box-shadow: 0 0 18px #00ff8877, inset 0 -4px 10px rgba(0,255,136,0.3);
+}
+.wk.active-cyan {
+  background: linear-gradient(180deg, #00d4ff 0%, #33ddff 100%);
+  box-shadow: 0 0 18px #00d4ff77, inset 0 -4px 10px rgba(0,212,255,0.3);
+}
+.wk.live-amber {
+  background: linear-gradient(180deg, #ffaa00 0%, #ffcc55 100%);
+  box-shadow: 0 0 22px #ffaa00aa, inset 0 -4px 12px rgba(255,170,0,0.4);
+}
+.wk.waiting {
+  background: linear-gradient(180deg, #ffeb3b 0%, #fff59d 100%);
+  box-shadow: 0 0 25px #ffeb3bcc, inset 0 -4px 12px rgba(255,235,59,0.5);
+  animation: waitPulse 1s ease-in-out infinite;
+}
+.wk.wrong-flash {
+  background: linear-gradient(180deg, #ff4466 0%, #ff7799 100%);
+  box-shadow: 0 0 20px #ff4466aa;
+}
+@keyframes waitPulse {
+  0%, 100% { box-shadow: 0 0 25px #ffeb3bcc, inset 0 -4px 12px rgba(255,235,59,0.5); }
+  50%      { box-shadow: 0 0 40px #ffeb3bff, inset 0 -4px 16px rgba(255,235,59,0.7); }
+}
+
+/* Black keys */
+.bk {
+  position: absolute;
+  width: var(--black-key-w);
+  height: 72px;
+  background: linear-gradient(180deg, #1a1a1a 0%, #2a2a2a 60%, #111 100%);
+  border-radius: 0 0 4px 4px;
+  border: 1px solid #000;
+  border-top: none;
+  z-index: 3;
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 4px;
+  font-size: 0.45rem;
+  color: #444;
+  font-family: 'Orbitron', monospace;
+  transition: background 0.05s;
+  top: 0;
+}
+.bk.active-green {
+  background: linear-gradient(180deg, #00ff88 0%, #00cc66 100%);
+  box-shadow: 0 0 14px #00ff8888;
+}
+.bk.active-cyan {
+  background: linear-gradient(180deg, #00d4ff 0%, #0099cc 100%);
+  box-shadow: 0 0 14px #00d4ff88;
+}
+.bk.live-amber {
+  background: linear-gradient(180deg, #ffaa00 0%, #cc8800 100%);
+  box-shadow: 0 0 18px #ffaa00aa;
+}
+.bk.waiting {
+  background: linear-gradient(180deg, #ffeb3b 0%, #c9b400 100%);
+  box-shadow: 0 0 22px #ffeb3bdd;
+  animation: waitPulse 1s ease-in-out infinite;
+}
+.bk.wrong-flash {
+  background: linear-gradient(180deg, #ff4466 0%, #aa0033 100%);
+  box-shadow: 0 0 18px #ff4466aa;
+}
+
+/* ── PROGRESS ── */
+#progress-bar {
+  position: absolute;
+  bottom: 0; left: 0;
+  height: 2px;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+  width: 0%;
+  transition: width 0.1s linear;
+  z-index: 20;
+}
+
+/* ── INFO PANEL ── */
+#info-panel {
+  position: absolute;
+  top: 10px; left: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 10;
+}
+.info-chip {
+  font-size: 0.6rem;
+  padding: 3px 8px;
+  background: rgba(0,0,0,0.6);
+  border: 1px solid #222;
+  border-radius: 2px;
+  color: #555;
+  letter-spacing: 1px;
+}
+.info-chip span { color: #aaa; }
+
+/* ── PRACTICE MODE ── */
+#practice-overlay {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  background: rgba(0,0,0,0.85);
+  padding: 20px 36px;
+  border-radius: 8px;
+  border: 1px solid #ffeb3b66;
+  box-shadow: 0 0 40px #ffeb3b33;
+  z-index: 50;
+  pointer-events: none;
+}
+#practice-overlay.visible { display: flex; animation: practiceIn 0.3s ease-out; }
+@keyframes practiceIn { from { opacity: 0; transform: translate(-50%, -45%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+
+#practice-status {
+  font-family: 'Orbitron', monospace;
+  font-size: 0.85rem;
+  letter-spacing: 3px;
+  color: #ffeb3b;
+  text-shadow: 0 0 8px #ffeb3b66;
+}
+#practice-notes {
+  font-family: 'Orbitron', monospace;
+  font-size: 1.6rem;
+  letter-spacing: 2px;
+  color: white;
+  font-weight: 700;
+}
+#practice-hint {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.65rem;
+  color: #888;
+  letter-spacing: 1px;
+}
+
+#practice-btn.active {
+  background: #ffeb3b;
+  color: #000;
+  font-weight: 700;
+  border-color: #ffeb3b;
+}
+
+/* ── UPLOAD HINT ── */
+#upload-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  pointer-events: none;
+}
+#upload-hint h2 {
+  font-family: 'Orbitron', monospace;
+  font-size: 1.1rem;
+  color: #222;
+  letter-spacing: 4px;
+}
+#upload-hint p {
+  font-size: 0.7rem;
+  color: #333;
+  letter-spacing: 2px;
+  text-align: center;
+  line-height: 1.8;
+}
+#upload-hint .arrow {
+  font-size: 2rem;
+  color: #1a2a1a;
+  animation: pulse 2s ease-in-out infinite;
+}
+@keyframes pulse { 0%,100%{opacity:0.3} 50%{opacity:1} }
+</style>
+</head>
+<body>
+
+<!-- TOOLBAR -->
+<div id="toolbar">
+  <h1>🎹 MIDI VISUALIZER</h1>
+  <div class="sep"></div>
+
+  <label class="file-label" for="file-input">📁 LOAD MIDI FILE</label>
+  <input type="file" id="file-input" accept=".mid,.midi">
+  <div id="song-title">No file loaded</div>
+
+  <div class="sep"></div>
+
+  <div class="tb-group">
+    TRACK
+    <select id="track-select"><option value="-1">All Tracks</option></select>
+  </div>
+
+  <div class="sep"></div>
+
+  <div class="tb-group">
+    SPEED
+    <input type="range" id="speed" min="0.25" max="2" value="1" step="0.25">
+    <span id="speed-label">1×</span>
+  </div>
+
+  <div class="sep"></div>
+
+  <button class="btn btn-green" id="play-btn" onclick="togglePlay()">▶ PLAY</button>
+  <button class="btn btn-ghost" onclick="stopSong()">■ STOP</button>
+  <button class="btn btn-ghost" onclick="restartSong()">⟳ RESTART</button>
+
+  <div class="sep"></div>
+  <div class="tb-group">
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+      <input type="checkbox" id="show-labels" checked style="accent-color:var(--green)">
+      NOTE LABELS
+    </label>
+  </div>
+
+  <div class="sep"></div>
+  <button class="btn btn-ghost" id="midi-btn" onclick="connectMidiInput()" title="Connect a USB or Bluetooth MIDI piano">
+    🎹 CONNECT PIANO
+  </button>
+  <div id="midi-status" style="font-size:0.6rem;color:#555;letter-spacing:1px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+
+  <div class="sep"></div>
+  <button class="btn btn-ghost" id="practice-btn" onclick="togglePracticeMode()" title="Wait for me to play each note before continuing">
+    ⏸ PRACTICE: OFF
+  </button>
+</div>
+
+<!-- LEGEND -->
+<div id="legend">
+  <div class="leg"><div class="leg-dot" style="background:var(--cyan)"></div> RIGHT HAND</div>
+  <div class="leg"><div class="leg-dot" style="background:var(--green)"></div> LEFT HAND</div>
+  <div class="leg"><div class="leg-dot" style="background:var(--amber)"></div> YOU (LIVE FROM PIANO)</div>
+  <div class="leg"><div class="leg-dot" style="background:#ffeb3b"></div> WAITING (PRACTICE)</div>
+  <div class="leg"><div class="leg-dot" style="background:#ffffff33;border:1px solid #555"></div> REST (PAUSE)</div>
+  <div style="margin-left:auto;font-size:0.6rem;color:#333;">BAR HEIGHT = NOTE DURATION</div>
+</div>
+
+<!-- CANVAS -->
+<div id="canvas-wrap">
+  <canvas id="bg-canvas"></canvas>
+  <canvas id="note-canvas"></canvas>
+
+  <div id="upload-hint">
+    <div class="arrow">↑</div>
+    <h2>LOAD A MIDI FILE</h2>
+    <p>Upload any .mid / .midi file above<br>Black & white keys · Duration bars · Rests · Notation<br><br>
+    <span style="color:#1e3a1e">Try: Beethoven · Chopin · Mozart · Jazz standards</span></p>
+  </div>
+
+  <div id="info-panel">
+    <div class="info-chip">BPM <span id="bpm-display">—</span></div>
+    <div class="info-chip">TIME <span id="time-display">—</span></div>
+    <div class="info-chip">NOTES <span id="note-count">—</span></div>
+  </div>
+
+  <div id="practice-overlay">
+    <div id="practice-status">WAITING FOR YOU</div>
+    <div id="practice-notes"></div>
+    <div id="practice-hint">Play the highlighted note(s) on your piano</div>
+  </div>
+
+  <div id="progress-bar"></div>
+</div>
+
+<!-- PIANO -->
+<div id="piano-section">
+  <div id="piano-scroll"></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+// MIDI PARSER (pure JS, no libs)
+// ═══════════════════════════════════════════════════════
+class MidiParser {
+  constructor(buffer) {
+    this.data = new DataView(buffer);
+    this.pos = 0;
+  }
+
+  readUint8() { return this.data.getUint8(this.pos++); }
+  readUint16() { const v = this.data.getUint16(this.pos); this.pos += 2; return v; }
+  readUint32() { const v = this.data.getUint32(this.pos); this.pos += 4; return v; }
+  readVarLen() {
+    let v = 0, b;
+    do { b = this.readUint8(); v = (v << 7) | (b & 0x7f); } while (b & 0x80);
+    return v;
+  }
+  readStr(n) {
+    let s = '';
+    for (let i = 0; i < n; i++) s += String.fromCharCode(this.readUint8());
+    return s;
+  }
+  skip(n) { this.pos += n; }
+
+  parse() {
+    const header = this.readStr(4);
+    if (header !== 'MThd') throw new Error('Not a MIDI file');
+    this.skip(4); // header length
+    const format = this.readUint16();
+    const numTracks = this.readUint16();
+    const division = this.readUint16();
+
+    const tracks = [];
+    for (let t = 0; t < numTracks; t++) {
+      const tag = this.readStr(4);
+      if (tag !== 'MTrk') throw new Error('Bad track');
+      const len = this.readUint32();
+      const end = this.pos + len;
+      tracks.push(this.parseTrack(end));
+    }
+    return { format, numTracks, division, tracks };
+  }
+
+  parseTrack(end) {
+    const events = [];
+    let tick = 0, lastStatus = 0;
+    while (this.pos < end) {
+      const delta = this.readVarLen();
+      tick += delta;
+      let statusByte = this.data.getUint8(this.pos);
+
+      if (statusByte & 0x80) { lastStatus = statusByte; this.pos++; }
+      else { statusByte = lastStatus; }
+
+      const type = statusByte & 0xf0;
+      const ch = statusByte & 0x0f;
+
+      if (type === 0x80 || type === 0x90) {
+        const note = this.readUint8();
+        const vel = this.readUint8();
+        events.push({ tick, type: (type === 0x90 && vel > 0) ? 'noteOn' : 'noteOff', ch, note, vel });
+      } else if (type === 0xa0) { this.skip(2); }
+      else if (type === 0xb0) { this.skip(2); }
+      else if (type === 0xc0) { this.skip(1); }
+      else if (type === 0xd0) { this.skip(1); }
+      else if (type === 0xe0) { this.skip(2); }
+      else if (statusByte === 0xff) {
+        const metaType = this.readUint8();
+        const metaLen = this.readVarLen();
+        if (metaType === 0x51) {
+          const t1 = this.readUint8(), t2 = this.readUint8(), t3 = this.readUint8();
+          const uspb = (t1 << 16) | (t2 << 8) | t3;
+          events.push({ tick, type: 'tempo', uspb });
+        } else { this.skip(metaLen); }
+      } else if (statusByte === 0xf0 || statusByte === 0xf7) {
+        const len = this.readVarLen(); this.skip(len);
+      } else { this.skip(1); }
+    }
+    this.pos = end;
+    return events;
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// PIANO KEYBOARD (2 octaves around middle C + more)
+// We'll show C2 to C7 = 5 octaves
+// ═══════════════════════════════════════════════════════
+const OCTAVE_NOTES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const WHITE_IN_OCT = [0,2,4,5,7,9,11]; // semitone offsets of white keys
+const BLACK_IN_OCT = [1,3,6,8,10];     // semitone offsets of black keys
+
+// Build full keyboard C1..C8
+const START_MIDI = 24; // C1
+const END_MIDI = 108;  // C8
+
+// Map midi note → {isBlack, whiteIndex, label}
+const keyMap = {}; // midi note → info
+const whiteKeys = []; // ordered white keys
+
+let whiteIdx = 0;
+for (let m = START_MIDI; m <= END_MIDI; m++) {
+  const oct = Math.floor(m / 12) - 1;
+  const semi = m % 12;
+  const name = OCTAVE_NOTES[semi];
+  const isBlack = name.includes('#');
+  const label = name + oct;
+  keyMap[m] = { isBlack, whiteIndex: isBlack ? null : whiteIdx, label, semi, oct, midi: m };
+  if (!isBlack) { whiteKeys.push(m); whiteIdx++; }
+}
+
+// Build DOM piano
+const pianoScroll = document.getElementById('piano-scroll');
+const keyEls = {}; // midi → element
+
+const WW = 36; // white key width + gap
+const BW = 22; // black key width
+
+// White keys container
+const whiteContainer = document.createElement('div');
+whiteContainer.style.cssText = 'display:flex;position:relative;height:130px;align-items:flex-start;';
+pianoScroll.appendChild(whiteContainer);
+
+whiteKeys.forEach(midi => {
+  const info = keyMap[midi];
+  const el = document.createElement('div');
+  el.className = 'wk';
+  el.dataset.midi = midi;
+  if (document.getElementById('show-labels').checked) {
+    el.textContent = info.label;
+  }
+  el.addEventListener('click', () => previewNote(midi));
+  whiteContainer.appendChild(el);
+  keyEls[midi] = el;
+});
+
+// Black keys (positioned absolutely over white keys)
+for (let m = START_MIDI; m <= END_MIDI; m++) {
+  const info = keyMap[m];
+  if (!info.isBlack) continue;
+  // find left white key index
+  const prevWhite = keyMap[m - 1];
+  if (!prevWhite || prevWhite.isBlack) continue;
+  // Center the black key on the boundary between its two flanking white keys
+  // Boundary = right edge of left white key = (whiteIndex + 1) * KEY_STEP - 0.5
+  const centerX = (prevWhite.whiteIndex + 1) * (WW + 1) - 0.5;
+  const leftX = centerX - BW / 2;
+  const el = document.createElement('div');
+  el.className = 'bk';
+  el.dataset.midi = m;
+  el.style.left = leftX + 'px';
+  if (document.getElementById('show-labels').checked) {
+    el.textContent = info.label.replace('#', '♯');
+  }
+  el.addEventListener('click', () => previewNote(m));
+  whiteContainer.appendChild(el);
+  keyEls[m] = el;
+}
+
+// ═══════════════════════════════════════════════════════
+// CANVAS SETUP
+// ═══════════════════════════════════════════════════════
+const bgCanvas = document.getElementById('bg-canvas');
+const noteCanvas = document.getElementById('note-canvas');
+const bgCtx = bgCanvas.getContext('2d');
+const ctx = noteCanvas.getContext('2d');
+let CW, CH;
+
+// Pre-computed key X positions (canvas coords) — pure math, no DOM rects
+// White key step = WW + 1px gap. Total piano width = whiteKeys.length * (WW+1).
+// Piano is centered on canvas.
+const KEY_STEP = WW + 1; // 37px per white key slot
+let keyXCache = {}; // midi → canvas X center
+
+function buildKeyXCache() {
+  const totalPianoW = whiteKeys.length * KEY_STEP;
+  const pianoLeft = (CW - totalPianoW) / 2;
+
+  whiteKeys.forEach((midi, i) => {
+    keyXCache[midi] = pianoLeft + i * KEY_STEP + WW / 2;
+  });
+
+  // Black keys: centered on the boundary between their left and right white keys
+  // (same position as the DOM positions them visually)
+  for (let m = START_MIDI; m <= END_MIDI; m++) {
+    const info = keyMap[m];
+    if (!info || !info.isBlack) continue;
+    const prevWhite = keyMap[m - 1];
+    if (!prevWhite || prevWhite.isBlack) continue;
+    // Boundary between this white key and the next = right edge of this white key
+    keyXCache[m] = pianoLeft + (prevWhite.whiteIndex + 1) * KEY_STEP - 0.5;
+  }
+}
+
+function getKeyPixelX(midi) {
+  const x = keyXCache[midi];
+  if (x === undefined || !isFinite(x)) return CW / 2;
+  return x;
+}
+
+function resize() {
+  const wrap = document.getElementById('canvas-wrap');
+  const w = wrap.clientWidth;
+  const h = wrap.clientHeight;
+  if (w === 0 || h === 0) return; // not painted yet, skip
+  CW = bgCanvas.width = noteCanvas.width = w;
+  CH = bgCanvas.height = noteCanvas.height = h;
+  buildKeyXCache();
+  drawBg();
+  if (parsedMidi) buildNoteBlocks();
+}
+// Defer first resize until after DOM is painted
+requestAnimationFrame(() => { resize(); });
+window.addEventListener('resize', resize);
+
+function drawBg() {
+  bgCtx.clearRect(0, 0, CW, CH);
+  // Subtle grid lines per key
+  bgCtx.strokeStyle = 'rgba(255,255,255,0.015)';
+  bgCtx.lineWidth = 1;
+  for (let m = START_MIDI; m <= END_MIDI; m++) {
+    if (!keyEls[m]) continue;
+    const x = getKeyPixelX(m);
+    bgCtx.beginPath();
+    bgCtx.moveTo(x, 0);
+    bgCtx.lineTo(x, CH);
+    bgCtx.stroke();
+  }
+  // Beat lines - drawn later during playback
+}
+
+// ═══════════════════════════════════════════════════════
+// GRAND PIANO — Tone.js Sampler with Salamander Grand Piano samples
+// (Yamaha C5 grand recordings, free from nbrosowsky.github.io)
+// ═══════════════════════════════════════════════════════
+let pianoSampler = null;
+let pianoReverb = null;
+let pianoReady = false;
+let pianoLoading = false;
+
+function getAudio() {
+  // If Tone.js failed to load, show a helpful error once and bail out
+  if (typeof Tone === 'undefined') {
+    if (!window._toneErrorShown) {
+      window._toneErrorShown = true;
+      alert('Could not load the piano sound library (Tone.js).\n\nThis usually means:\n• You are offline, or\n• A network firewall is blocking the CDN, or\n• The HTML file is being opened with the file:// protocol — try serving it via a local web server instead.\n\nThe visual playback will continue without sound.');
+    }
+    return null;
+  }
+
+  // Lazy-init Tone.js sampler on first call (must be triggered by user gesture)
+  if (pianoSampler) return Tone.getContext().rawContext;
+
+  if (!pianoLoading) {
+    pianoLoading = true;
+
+    // Reverb for concert hall ambience
+    pianoReverb = new Tone.Reverb({ decay: 2.2, wet: 0.25 }).toDestination();
+
+    // Sampler with multiple velocity layers — Salamander Grand Piano samples
+    pianoSampler = new Tone.Sampler({
+      urls: {
+        A0: 'A0.mp3', C1: 'C1.mp3', 'D#1': 'Ds1.mp3', 'F#1': 'Fs1.mp3',
+        A1: 'A1.mp3', C2: 'C2.mp3', 'D#2': 'Ds2.mp3', 'F#2': 'Fs2.mp3',
+        A2: 'A2.mp3', C3: 'C3.mp3', 'D#3': 'Ds3.mp3', 'F#3': 'Fs3.mp3',
+        A3: 'A3.mp3', C4: 'C4.mp3', 'D#4': 'Ds4.mp3', 'F#4': 'Fs4.mp3',
+        A4: 'A4.mp3', C5: 'C5.mp3', 'D#5': 'Ds5.mp3', 'F#5': 'Fs5.mp3',
+        A5: 'A5.mp3', C6: 'C6.mp3', 'D#6': 'Ds6.mp3', 'F#6': 'Fs6.mp3',
+        A6: 'A6.mp3', C7: 'C7.mp3', 'D#7': 'Ds7.mp3', 'F#7': 'Fs7.mp3',
+        A7: 'A7.mp3', C8: 'C8.mp3'
+      },
+      release: 1,
+      baseUrl: 'https://tonejs.github.io/audio/salamander/',
+      onload: () => {
+        pianoReady = true;
+        const loader = document.getElementById('piano-loading');
+        if (loader) loader.style.display = 'none';
+        console.log('Grand piano samples loaded');
+      },
+      onerror: (e) => {
+        console.error('Sample load error:', e);
+        pianoLoading = false;
+      }
+    }).connect(pianoReverb);
+
+    // Show loading indicator
+    showLoadingIndicator();
+  }
+
+  return Tone.getContext().rawContext;
+}
+
+function showLoadingIndicator() {
+  if (document.getElementById('piano-loading')) return;
+  const loader = document.createElement('div');
+  loader.id = 'piano-loading';
+  loader.style.cssText = `
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    background: rgba(0,0,0,0.92); color: #00ff88; padding: 20px 32px;
+    border-radius: 6px; font-family: 'Orbitron', monospace; font-size: 0.85rem;
+    letter-spacing: 2px; z-index: 9999; border: 1px solid #00ff8855;
+    box-shadow: 0 0 30px rgba(0,255,136,0.3);
+  `;
+  loader.innerHTML = '🎹 LOADING GRAND PIANO SAMPLES…<br><span style="font-size:0.65rem;color:#888;letter-spacing:1px">First load: ~5–10 sec · cached afterwards</span>';
+  document.body.appendChild(loader);
+}
+
+// MIDI note number → note name (e.g. 60 → "C4")
+const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function midiToNoteName(midi) {
+  const oct = Math.floor(midi / 12) - 1;
+  return NOTE_NAMES[midi % 12] + oct;
+}
+
+function playMidiNote(midi, duration = 0.4, velocity = 100, startTime = null) {
+  getAudio(); // ensure sampler is initialised
+  if (!pianoReady) return; // silently skip if samples not loaded yet
+
+  const noteName = midiToNoteName(midi);
+  const vel = Math.pow(velocity / 127, 1.2); // gamma curve for expressive dynamics
+  const dur = Math.max(0.05, duration);
+
+  // Schedule on Tone's transport clock (which uses Web Audio clock under the hood)
+  if (startTime !== null) {
+    pianoSampler.triggerAttackRelease(noteName, dur, startTime, vel);
+  } else {
+    pianoSampler.triggerAttackRelease(noteName, dur, undefined, vel);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// WEB MIDI INPUT — connect a real piano keyboard via USB or Bluetooth
+// ═══════════════════════════════════════════════════════
+let midiAccess = null;
+let connectedInputs = [];
+const liveNoteTimers = {}; // midi → timeout id (for cleanup of stuck notes)
+
+async function connectMidiInput() {
+  const statusEl = document.getElementById('midi-status');
+  const btnEl = document.getElementById('midi-btn');
+
+  if (!navigator.requestMIDIAccess) {
+    statusEl.textContent = 'Web MIDI not supported in this browser. Try Chrome or Edge.';
+    statusEl.style.color = '#ff6677';
+    return;
+  }
+
+  try {
+    midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+  } catch (err) {
+    statusEl.textContent = 'Permission denied or no MIDI device found.';
+    statusEl.style.color = '#ff6677';
+    console.error('MIDI access error:', err);
+    return;
+  }
+
+  // Try to attach immediately, but also retry — some browsers populate inputs
+  // asynchronously after requestMIDIAccess() resolves
+  attachMidiInputs();
+  setTimeout(attachMidiInputs, 300);
+  setTimeout(attachMidiInputs, 1000);
+
+  // Re-attach if devices are plugged/unplugged later
+  midiAccess.onstatechange = (e) => {
+    console.log('MIDI state change:', e.port?.name, e.port?.state, e.port?.connection);
+    attachMidiInputs();
+  };
+}
+
+async function attachMidiInputs() {
+  const statusEl = document.getElementById('midi-status');
+  const btnEl = document.getElementById('midi-btn');
+
+  connectedInputs = [];
+  const openPromises = [];
+
+  for (const input of midiAccess.inputs.values()) {
+    // Skip ports we've already wired up
+    if (input.onmidimessage === handleMidiMessage && input.connection === 'open') {
+      connectedInputs.push(input.name || 'Unknown device');
+      continue;
+    }
+
+    // Filter out non-keyboard ports for Arturia / Native Instruments / etc.
+    // MCU/HUI = control surface protocol, DIN THRU = MIDI passthrough, ALV = Ableton Live
+    // We want the main "MIDI" port for keys
+    const name = (input.name || '').toLowerCase();
+    const isControlPort = name.includes('mcu') || name.includes('hui') ||
+                          name.includes('din thru') || name.includes(' alv');
+
+    // Explicitly open the port and wire up the listener
+    try {
+      await input.open();
+      input.onmidimessage = handleMidiMessage;
+      if (!isControlPort) {
+        connectedInputs.push(input.name || 'Unknown device');
+      }
+      console.log('Opened MIDI input:', input.name, '→ connection:', input.connection);
+    } catch (err) {
+      console.warn('Could not open input', input.name, err);
+    }
+  }
+
+  if (connectedInputs.length === 0) {
+    if (midiAccess.inputs.size === 0) {
+      statusEl.textContent = 'No MIDI device detected. Plug in & retry.';
+    } else {
+      statusEl.textContent = 'Device found but no keyboard port — try retry.';
+    }
+    statusEl.style.color = '#ff9966';
+    btnEl.textContent = '🎹 RETRY';
+  } else {
+    statusEl.textContent = '● ' + connectedInputs.join(', ');
+    statusEl.style.color = '#00ff88';
+    btnEl.textContent = '🎹 CONNECTED';
+    btnEl.style.color = '#00ff88';
+    btnEl.style.borderColor = '#00ff8855';
+  }
+}
+
+function handleMidiMessage(msg) {
+  const [status, note, velocity] = msg.data;
+  const cmd = status & 0xf0;
+
+  // Note On
+  if (cmd === 0x90 && velocity > 0) {
+    console.log('🎹 Note On:', note, 'vel:', velocity);
+    liveNoteOn(note, velocity);
+  }
+  // Note Off (or Note On with velocity 0, which is the same thing in MIDI)
+  else if (cmd === 0x80 || (cmd === 0x90 && velocity === 0)) {
+    liveNoteOff(note);
+  }
+  // Other messages (CC, pitch bend, etc.) — ignored for now
+}
+
+function liveNoteOn(midi, velocity) {
+  const el = keyEls[midi];
+  if (!el) return;
+  const base = el.classList.contains('bk') ? 'bk' : 'wk';
+  el.className = base + ' live-amber';
+
+  // Play the piano sample so you hear what you're playing through the speakers
+  if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') Tone.start();
+  getAudio();
+  if (pianoReady) {
+    const noteName = midiToNoteName(midi);
+    const vel = Math.pow(velocity / 127, 1.2);
+    pianoSampler.triggerAttackRelease(noteName, 8, undefined, vel);
+  }
+
+  // Safety: if no noteOff arrives within 10s, clean up the visual to prevent stuck keys
+  if (liveNoteTimers[midi]) clearTimeout(liveNoteTimers[midi]);
+  liveNoteTimers[midi] = setTimeout(() => liveNoteOff(midi), 10000);
+
+  // Practice mode: check if this note advances us past the current moment
+  if (practiceMode && practiceWaiting) {
+    onPracticeNotePressed(midi);
+  }
+}
+
+function liveNoteOff(midi) {
+  // Only clear the visual — the audio decays naturally like a real piano
+  const el = keyEls[midi];
+  if (el) {
+    const base = el.classList.contains('bk') ? 'bk' : 'wk';
+    el.className = base;
+  }
+  if (liveNoteTimers[midi]) {
+    clearTimeout(liveNoteTimers[midi]);
+    delete liveNoteTimers[midi];
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// PRACTICE MODE — "Wait For Me"
+// Song pauses at each moment and waits for you to play the right notes
+// ═══════════════════════════════════════════════════════
+let practiceMode = false;
+let practiceWaiting = false;
+let practiceMoments = [];       // [[note1, note2, ...], ...] indexed by moment
+let practiceMomentTimes = [];   // [startMs1, startMs2, ...]
+let practiceCurrentMoment = -1; // index of the moment we're waiting for
+let practicePressed = new Set(); // midi notes the user has pressed for the current moment
+
+const PRACTICE_MOMENT_TOLERANCE_MS = 50; // notes within this window = same moment
+
+function togglePracticeMode() {
+  practiceMode = !practiceMode;
+  const btn = document.getElementById('practice-btn');
+
+  if (practiceMode) {
+    btn.textContent = '⏸ PRACTICE: ON';
+    btn.classList.add('active');
+    buildPracticeMoments();
+  } else {
+    btn.textContent = '⏸ PRACTICE: OFF';
+    btn.classList.remove('active');
+    hidePracticeOverlay();
+    clearWaitingKeys();
+    practiceWaiting = false;
+    practiceCurrentMoment = -1;
+  }
+}
+
+function buildPracticeMoments() {
+  // Group notes into moments (notes that start within tolerance of each other)
+  practiceMoments = [];
+  practiceMomentTimes = [];
+
+  if (noteEvents.length === 0) return;
+
+  const sorted = noteEvents.slice().sort((a, b) => a.startMs - b.startMs);
+  let currentMoment = [sorted[0].midi];
+  let currentStart = sorted[0].startMs;
+
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].startMs - currentStart <= PRACTICE_MOMENT_TOLERANCE_MS) {
+      currentMoment.push(sorted[i].midi);
+    } else {
+      practiceMoments.push(currentMoment);
+      practiceMomentTimes.push(currentStart);
+      currentMoment = [sorted[i].midi];
+      currentStart = sorted[i].startMs;
+    }
+  }
+  practiceMoments.push(currentMoment);
+  practiceMomentTimes.push(currentStart);
+
+  console.log('Practice mode: built', practiceMoments.length, 'moments');
+}
+
+function checkPracticeGate() {
+  // Called inside the playback loop. If we're approaching the next moment
+  // and haven't matched it yet, pause and wait.
+  if (!practiceMode || !noteEvents.length) return false;
+
+  // Find the next moment after currentMs
+  let nextMomentIdx = -1;
+  for (let i = 0; i < practiceMomentTimes.length; i++) {
+    if (practiceMomentTimes[i] > currentMs - 20) {
+      nextMomentIdx = i;
+      break;
+    }
+  }
+
+  if (nextMomentIdx === -1) return false; // past the end of the song
+
+  const nextMomentMs = practiceMomentTimes[nextMomentIdx];
+
+  // If we're within 30ms of the next moment, freeze time and wait
+  if (currentMs >= nextMomentMs - 30 && !practiceWaiting) {
+    practiceCurrentMoment = nextMomentIdx;
+    practicePressed = new Set();
+    practiceWaiting = true;
+    currentMs = nextMomentMs; // snap exactly to the moment
+    showWaitingForMoment(nextMomentIdx);
+    return true; // signal: we're waiting, don't advance time
+  }
+
+  return practiceWaiting;
+}
+
+function showWaitingForMoment(idx) {
+  const moment = practiceMoments[idx];
+
+  // Highlight the expected keys
+  clearWaitingKeys();
+  moment.forEach(midi => {
+    const el = keyEls[midi];
+    if (el) {
+      const base = el.classList.contains('bk') ? 'bk' : 'wk';
+      // Don't override an already-pressed key (still amber)
+      if (!el.classList.contains('live-amber')) {
+        el.className = base + ' waiting';
+      }
+    }
+  });
+
+  // Update the overlay
+  const overlay = document.getElementById('practice-overlay');
+  const notesEl = document.getElementById('practice-notes');
+  const noteNames = moment.map(m => midiToNoteName(m)).join(' + ');
+  notesEl.textContent = noteNames;
+  overlay.classList.add('visible');
+}
+
+function hidePracticeOverlay() {
+  document.getElementById('practice-overlay').classList.remove('visible');
+}
+
+function clearWaitingKeys() {
+  Object.values(keyEls).forEach(el => {
+    el.classList.remove('waiting', 'wrong-flash');
+  });
+}
+
+function onPracticeNotePressed(midi) {
+  if (practiceCurrentMoment < 0) return;
+  const moment = practiceMoments[practiceCurrentMoment];
+
+  console.log(
+    '🎯 Practice check — pressed MIDI:', midi, '(' + midiToNoteName(midi) + ')',
+    '| expected:', moment, '(' + moment.map(midiToNoteName).join(', ') + ')',
+    '| already pressed:', [...practicePressed]
+  );
+
+  if (moment.includes(midi)) {
+    const el = keyEls[midi];
+    if (el) el.classList.remove('waiting');
+    practicePressed.add(midi);
+
+    const allPressed = moment.every(m => practicePressed.has(m));
+    console.log('  ✓ Correct! All pressed?', allPressed);
+    if (allPressed) {
+      // Advance past this moment so the gate doesn't re-trigger on the same one
+      currentMs = practiceMomentTimes[practiceCurrentMoment] + PRACTICE_MOMENT_TOLERANCE_MS + 1;
+      practiceWaiting = false;
+      practiceCurrentMoment = -1;
+      practicePressed.clear();
+      hidePracticeOverlay();
+      clearWaitingKeys();
+    }
+  } else {
+    console.log('  ✗ Wrong note (expected one of:', moment.map(midiToNoteName), ')');
+    const el = keyEls[midi];
+    if (el) {
+      const base = el.classList.contains('bk') ? 'bk' : 'wk';
+      el.className = base + ' wrong-flash';
+      setTimeout(() => {
+        if (el.classList.contains('wrong-flash')) {
+          el.className = base + ' live-amber';
+        }
+      }, 250);
+    }
+  }
+}
+
+function previewNote(midi) {
+  if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') Tone.start();
+  getAudio();
+  playMidiNote(midi, 0.6, 90);
+  const el = keyEls[midi];
+  if (!el) return;
+  const base = el.classList.contains('bk') ? 'bk' : 'wk';
+  el.className = base + ' active-cyan';
+  setTimeout(() => { el.className = base; }, 400);
+}
+
+// ═══════════════════════════════════════════════════════
+// MIDI STATE
+// ═══════════════════════════════════════════════════════
+let parsedMidi = null;
+let noteEvents = [];
+let restEvents = [];
+let totalMs = 0;
+let bpm = 120;
+let leadInMs = 3000; // dynamic: set after MIDI load
+
+document.getElementById('file-input').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      loadMidi(ev.target.result, file.name);
+    } catch(err) {
+      alert('Could not parse MIDI: ' + err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+function loadMidi(buffer, filename) {
+  stopSong();
+  const parser = new MidiParser(buffer);
+  parsedMidi = parser.parse();
+
+  document.getElementById('song-title').textContent = filename;
+  document.getElementById('upload-hint').style.display = 'none';
+
+  // Build track select — sort note-bearing tracks by median pitch
+  // Higher median pitch = Right Hand, lower = Left Hand (standard piano convention)
+  const sel = document.getElementById('track-select');
+  sel.innerHTML = '<option value="-1">All Tracks</option>';
+
+  const noteTracks = parsedMidi.tracks
+    .map((t, i) => {
+      const notes = t.filter(e => e.type === 'noteOn').map(e => e.note);
+      if (!notes.length) return null;
+      const median = notes.slice().sort((a,b)=>a-b)[Math.floor(notes.length/2)];
+      return { i, median };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.median - a.median); // highest pitch first = Right Hand
+
+  // Store the mapping: rawTrackIdx → handLabel + visualIdx
+  window._trackHandMap = {};
+  const handNames = ['Right Hand', 'Left Hand', 'Track 3', 'Track 4'];
+  noteTracks.forEach(({ i }, vi) => {
+    window._trackHandMap[i] = { visualIdx: vi, handName: handNames[vi] || `Track ${vi+1}` };
+  });
+
+  noteTracks.forEach(({ i }, vi) => {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = handNames[vi] || `Track ${vi+1}`;
+    sel.appendChild(opt);
+  });
+
+  processMidi();
+}
+
+function processMidi() {
+  if (!parsedMidi) return;
+  const division = parsedMidi.division;
+  let uspb = 500000; // default 120 BPM
+
+  // Collect ALL tempo events from ALL tracks (Format 1: tempo lives in track 0)
+  const tempoMap = [];
+  parsedMidi.tracks.forEach(track => {
+    track.forEach(e => {
+      if (e.type === 'tempo') tempoMap.push({ tick: e.tick, uspb: e.uspb });
+    });
+  });
+  tempoMap.sort((a, b) => a.tick - b.tick);
+  if (tempoMap.length > 0) uspb = tempoMap[0].uspb;
+  bpm = Math.round(60000000 / uspb);
+  document.getElementById('bpm-display').textContent = bpm;
+
+  function tickToMs(tick) {
+    let ms = 0, prevTick = 0, curUspb = 500000;
+    for (const t of tempoMap) {
+      if (t.tick >= tick) break;
+      ms += (t.tick - prevTick) / division * curUspb / 1000;
+      prevTick = t.tick; curUspb = t.uspb;
+    }
+    ms += (tick - prevTick) / division * curUspb / 1000;
+    return ms;
+  }
+
+  // Identify which tracks actually have notes (skip pure-tempo tracks)
+  const noteTrackIndices = parsedMidi.tracks
+    .map((t, i) => ({ i, hasNotes: t.some(e => e.type === 'noteOn') }))
+    .filter(x => x.hasNotes)
+    .map(x => x.i);
+
+  const trackFilter = parseInt(document.getElementById('track-select').value);
+  noteEvents = [];
+
+  // Use hand map (sorted by pitch: highest=Right Hand=0, lowest=Left Hand=1)
+  const handMap = window._trackHandMap || {};
+
+  parsedMidi.tracks.forEach((track, tIdx) => {
+    if (trackFilter !== -1 && tIdx !== trackFilter) return;
+    if (!noteTrackIndices.includes(tIdx)) return;
+
+    const visualIdx = handMap[tIdx]?.visualIdx ?? 0;
+    const active = {};
+    track.forEach(e => {
+      if (e.type === 'noteOn') {
+        if (active[e.note]) {
+          const startMs = tickToMs(active[e.note].tick);
+          const endMs = tickToMs(e.tick);
+          if (endMs > startMs) {
+            noteEvents.push({
+              midi: e.note, startMs, endMs,
+              durationMs: endMs - startMs,
+              trackIdx: visualIdx,
+              velocity: active[e.note].vel
+            });
+          }
+        }
+        active[e.note] = { tick: e.tick, vel: e.vel };
+      } else if (e.type === 'noteOff') {
+        if (active[e.note]) {
+          const startMs = tickToMs(active[e.note].tick);
+          const endMs = tickToMs(e.tick);
+          if (endMs > startMs) {
+            noteEvents.push({
+              midi: e.note, startMs, endMs,
+              durationMs: endMs - startMs,
+              trackIdx: visualIdx,
+              velocity: active[e.note].vel
+            });
+          }
+          delete active[e.note];
+        }
+      }
+    });
+    // Close any still-open notes at end of track
+    Object.entries(active).forEach(([note, info]) => {
+      const startMs = tickToMs(info.tick);
+      const endMs = startMs + 200;
+      noteEvents.push({
+        midi: parseInt(note), startMs, endMs, durationMs: 200,
+        trackIdx: visualIdx, velocity: info.vel
+      });
+    });
+  });
+
+  noteEvents.sort((a, b) => a.startMs - b.startMs);
+  totalMs = noteEvents.reduce((m, e) => Math.max(m, e.endMs), 0);
+
+  // Dynamic lead-in: enough time for first note to fall into view
+  const firstNoteMs = noteEvents.length > 0 ? noteEvents[0].startMs : 0;
+  leadInMs = Math.max(3000, firstNoteMs > 2000 ? 3000 : 2000);
+
+  // Detect rests (gaps > half a beat, polyphonic-aware: use min startMs across all active)
+  restEvents = [];
+  const beatMs = 60000 / bpm;
+  let lastEnd = 0;
+  noteEvents.forEach(e => {
+    if (e.startMs - lastEnd > beatMs * 0.5) {
+      const dur = e.startMs - lastEnd;
+      const beats = dur / beatMs;
+      let label = beats >= 3.5 ? 'WHOLE REST' : beats >= 1.5 ? 'HALF REST' : 'QUARTER REST';
+      restEvents.push({ startMs: lastEnd, endMs: e.startMs, label });
+    }
+    lastEnd = Math.max(lastEnd, e.endMs);
+  });
+
+  document.getElementById('note-count').textContent = noteEvents.length;
+  document.getElementById('time-display').textContent =
+    Math.floor(totalMs / 60000) + ':' + String(Math.floor((totalMs % 60000) / 1000)).padStart(2,'0');
+
+  buildNoteBlocks();
+  if (practiceMode) buildPracticeMoments();
+}
+
+document.getElementById('track-select').addEventListener('change', processMidi);
+
+// ═══════════════════════════════════════════════════════
+// NOTE BLOCK SYSTEM
+// ═══════════════════════════════════════════════════════
+// Each note becomes a visual block. We store pixel positions.
+// The "camera" scrolls as playback progresses.
+// Pixels per millisecond = speed factor
+
+let noteBlocks = []; // pre-computed
+let restBlocks = [];
+const PIXELS_PER_MS_BASE = 0.18; // base scroll speed
+
+function buildNoteBlocks() {
+  buildKeyXCache();
+  const speed = parseFloat(document.getElementById('speed').value);
+  const PPM = PIXELS_PER_MS_BASE * speed;
+  const MIN_H = 8;
+
+  noteBlocks = noteEvents.map(e => {
+    const x = getKeyPixelX(e.midi);
+    const isBlack = keyMap[e.midi]?.isBlack;
+    const w = isBlack ? BW + 4 : WW - 4;
+    const rawH = e.durationMs * PPM;
+    const h = isFinite(rawH) ? Math.max(MIN_H, rawH) : MIN_H;
+    // trackIdx 0 = Right Hand (cyan), trackIdx 1 = Left Hand (green)
+    const color = e.trackIdx === 0 ? '#00d4ff' : '#00ff88';
+    const label = keyMap[e.midi]?.label || '';
+    return { ...e, x, w, h, color, label, isBlack };
+  });
+
+  restBlocks = restEvents.map(e => {
+    const h = Math.max(6, (e.endMs - e.startMs) * PPM);
+    return { ...e, h };
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// PLAYBACK ENGINE
+// ═══════════════════════════════════════════════════════
+let isPlaying = false;
+let currentMs = -3000;
+let lastRaf = null;
+let lastTimestamp = null;
+let scheduledNotes = new Set();
+let activeKeys = {}; // midi → timeout
+
+const HIT_Y_RATIO = 1.0; // hit line at canvas bottom edge = piano top
+
+function togglePlay() {
+  if (isPlaying) pauseSong();
+  else startSong();
+}
+
+function startSong() {
+  if (!noteEvents.length) { alert('Load a MIDI file first!'); return; }
+  if (typeof Tone !== 'undefined' && Tone.context.state !== 'running') Tone.start();
+  getAudio();
+  isPlaying = true;
+  lastTimestamp = null;
+  document.getElementById('play-btn').textContent = '⏸ PAUSE';
+  lastRaf = requestAnimationFrame(loop);
+}
+
+function pauseSong() {
+  isPlaying = false;
+  lastTimestamp = null;
+  document.getElementById('play-btn').textContent = '▶ PLAY';
+  if (lastRaf) { cancelAnimationFrame(lastRaf); lastRaf = null; }
+}
+
+function stopSong() {
+  isPlaying = false;
+  currentMs = -leadInMs;
+  scheduledNotes.clear();
+  // Cancel all pending key-light timeouts
+  Object.values(activeKeys).forEach(tid => { if (typeof tid === 'number') clearTimeout(tid); });
+  activeKeys = {};
+  // Reset all key visuals
+  Object.values(keyEls).forEach(el => {
+    el.className = el.classList.contains('bk') ? 'bk' : 'wk';
+  });
+  // Reset practice mode state
+  practiceWaiting = false;
+  practiceCurrentMoment = -1;
+  practicePressed.clear();
+  hidePracticeOverlay();
+
+  document.getElementById('play-btn').textContent = '▶ PLAY';
+  if (lastRaf) { cancelAnimationFrame(lastRaf); lastRaf = null; }
+  if (CW && CH) ctx.clearRect(0, 0, CW, CH);
+  updateProgress(0);
+}
+
+function restartSong() {
+  const wasPlaying = isPlaying;
+  stopSong();
+  if (wasPlaying) setTimeout(startSong, 50);
+}
+
+function loop(ts) {
+  if (!isPlaying) return;
+  if (lastTimestamp !== null) {
+    const speed = parseFloat(document.getElementById('speed').value);
+    // Check the practice gate BEFORE advancing time
+    const isWaitingInPractice = checkPracticeGate();
+    if (!isWaitingInPractice) {
+      currentMs += (ts - lastTimestamp) * speed;
+    }
+  }
+  lastTimestamp = ts;
+
+  drawFrame();
+  scheduleAudio();
+  updateProgress(Math.max(0, currentMs) / totalMs);
+
+  if (currentMs > totalMs + 3000) {
+    pauseSong();
+    return;
+  }
+
+  lastRaf = requestAnimationFrame(loop);
+}
+
+function drawFrame() {
+  ctx.clearRect(0, 0, CW, CH);
+  const speed = parseFloat(document.getElementById('speed').value);
+  const PPM = PIXELS_PER_MS_BASE * speed;
+  const hitY = CH * HIT_Y_RATIO;
+  const showLabels = document.getElementById('show-labels').checked;
+
+  // Draw beat lines
+  const beatMs = 60000 / bpm;
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  const firstBeat = Math.floor(currentMs / beatMs);
+  for (let b = firstBeat - 1; b < firstBeat + 80; b++) {
+    const bMs = b * beatMs;
+    const y = hitY - (bMs - currentMs) * PPM;
+    if (y < 0 || y > CH) continue;
+    ctx.beginPath();
+    ctx.moveTo(0, y); ctx.lineTo(CW, y);
+    ctx.stroke();
+  }
+
+  // Draw rest indicators
+  restBlocks.forEach(rb => {
+    const bottomY = hitY - (rb.startMs - currentMs) * PPM;
+    const topY = bottomY - rb.h;
+    if (bottomY < -20 || topY > CH + 20) return;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(255,255,255,0.025)';
+    ctx.fillRect(0, topY, CW, rb.h);
+
+    if (rb.h > 20) {
+      ctx.font = '500 9px DM Mono, monospace';
+      ctx.fillStyle = 'rgba(255,255,255,0.2)';
+      ctx.fillText(rb.label, 10, topY + rb.h / 2 + 3);
+    }
+    ctx.restore();
+  });
+
+  // Draw note blocks
+  for (let i = 0; i < noteBlocks.length; i++) {
+    const nb = noteBlocks[i];
+
+    // Safety: skip any block with non-finite coordinates (bad MIDI note outside key range)
+    if (!isFinite(nb.x) || !isFinite(nb.w) || !isFinite(nb.h)) continue;
+
+    const bottomY = hitY - (nb.startMs - currentMs) * PPM;
+    const topY = bottomY - nb.h;
+
+    if (bottomY < -40 || topY > CH + 40) continue;
+    if (!isFinite(bottomY) || !isFinite(topY)) continue;
+
+    const isActive = currentMs >= nb.startMs && currentMs <= nb.endMs;
+    const alpha = isActive ? 1 : Math.min(1, (bottomY + 40) / 40);
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, alpha);
+
+    // Glow
+    ctx.shadowColor = nb.color;
+    ctx.shadowBlur = isActive ? 22 : 10;
+
+    // Gradient fill — always use track colour
+    const grad = ctx.createLinearGradient(nb.x - nb.w/2, topY, nb.x - nb.w/2, bottomY);
+    grad.addColorStop(0, nb.color + 'ff');
+    grad.addColorStop(0.6, nb.color + 'bb');
+    grad.addColorStop(1, nb.color + '22');
+    ctx.fillStyle = grad;
+
+    const r = nb.isBlack ? 3 : 5;
+    ctx.beginPath();
+    ctx.roundRect(nb.x - nb.w/2, topY, nb.w, nb.h, r);
+    ctx.fill();
+
+    // Bright top cap
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.beginPath();
+    ctx.roundRect(nb.x - nb.w/2 + 2, topY, nb.w - 4, 3, 1);
+    ctx.fill();
+
+    // Note label inside block
+    if (showLabels && nb.h > 14) {
+      ctx.shadowBlur = 0;
+      ctx.font = `bold ${Math.min(11, nb.h * 0.5)}px DM Mono, monospace`;
+      ctx.fillStyle = 'rgba(0,0,0,0.7)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const labelY = topY + Math.min(14, nb.h / 2);
+      ctx.fillText(nb.label, nb.x, labelY);
+    }
+
+    ctx.restore();
+
+    // Trigger key glow when note hits the line (startMs crossed)
+    const noteKey = nb.midi + '_' + Math.round(nb.startMs);
+    if (isActive && !(noteKey in activeKeys)) {
+      const tid = lightKey(nb.midi, nb.trackIdx, nb.durationMs);
+      activeKeys[noteKey] = tid;
+    }
+  }
+
+  // Hit line — glowing bar right at piano boundary
+  ctx.save();
+  const hitGrad = ctx.createLinearGradient(0, hitY - 6, 0, hitY);
+  hitGrad.addColorStop(0, 'rgba(255,255,255,0)');
+  hitGrad.addColorStop(1, 'rgba(255,255,255,0.4)');
+  ctx.fillStyle = hitGrad;
+  ctx.fillRect(0, hitY - 6, CW, 6);
+  ctx.restore();
+
+  // Scanline sparkle at hit
+  noteBlocks.forEach(nb => {
+    if (currentMs >= nb.startMs && currentMs <= nb.startMs + 60) {
+      const x = nb.x;
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = nb.color;
+      ctx.shadowColor = nb.color;
+      ctx.shadowBlur = 20;
+      for (let p = 0; p < 5; p++) {
+        const px = x + (Math.random() - 0.5) * 30;
+        const py = hitY - Math.random() * 20;
+        const ps = 1 + Math.random() * 3;
+        ctx.beginPath();
+        ctx.arc(px, py, ps, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  });
+}
+
+function lightKey(midi, trackIdx, durationMs) {
+  const el = keyEls[midi];
+  if (!el) return;
+  // trackIdx 0 = Right Hand = cyan, trackIdx 1 = Left Hand = green
+  const cls = (trackIdx === 0) ? 'active-cyan' : 'active-green';
+  const base = el.classList.contains('bk') ? 'bk' : 'wk';
+  el.className = base + ' ' + cls;
+  const tid = setTimeout(() => { el.className = base; }, Math.min(durationMs, 800));
+  return tid;
+}
+
+function scheduleAudio() {
+  const lookahead = 250;
+  if (typeof Tone === 'undefined') return;
+  if (!pianoReady) return;
+
+  const toneNow = Tone.context.currentTime;
+
+  // In practice mode while waiting, don't auto-play the notes you're supposed to press
+  const skipMidis = new Set();
+  if (practiceMode && practiceWaiting && practiceCurrentMoment >= 0) {
+    practiceMoments[practiceCurrentMoment].forEach(m => skipMidis.add(m));
+  }
+
+  noteBlocks.forEach(nb => {
+    const key = nb.midi + '_' + Math.round(nb.startMs);
+    if (!scheduledNotes.has(key) && nb.startMs >= currentMs - 50 && nb.startMs <= currentMs + lookahead) {
+      scheduledNotes.add(key);
+      if (skipMidis.has(nb.midi)) return; // user is playing this — stay silent
+      const delayMs = Math.max(0, nb.startMs - currentMs);
+      const playAt = toneNow + delayMs / 1000;
+      if (isPlaying) playMidiNote(nb.midi, Math.max(0.05, nb.durationMs / 1000), nb.velocity, playAt);
+    }
+  });
+}
+
+function updateProgress(ratio) {
+  const pct = Math.min(100, Math.max(0, ratio * 100));
+  document.getElementById('progress-bar').style.width = pct + '%';
+}
+
+// ═══════════════════════════════════════════════════════
+// CONTROLS
+// ═══════════════════════════════════════════════════════
+document.getElementById('speed').addEventListener('input', function() {
+  const v = parseFloat(this.value);
+  document.getElementById('speed-label').textContent = v + '×';
+  if (parsedMidi) buildNoteBlocks(); // rebuild with new speed
+});
+
+document.getElementById('show-labels').addEventListener('change', function() {
+  Object.entries(keyEls).forEach(([midi, el]) => {
+    const info = keyMap[parseInt(midi)];
+    if (this.checked) el.textContent = info.label.replace('#', '♯');
+    else el.textContent = '';
+  });
+});
+
+// Click on progress bar to seek
+document.getElementById('canvas-wrap').addEventListener('click', e => {
+  if (!noteEvents.length) return;
+  const rect = document.getElementById('canvas-wrap').getBoundingClientRect();
+  // seek by clicking bottom strip
+  if (e.clientY > rect.bottom - 8) {
+    const ratio = (e.clientX - rect.left) / rect.width;
+    currentMs = ratio * totalMs;
+    scheduledNotes.clear();
+  }
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+  if (e.code === 'KeyR') restartSong();
+  if (e.code === 'KeyS') stopSong();
+});
+
+// (resize listener is defined above with buildKeyXCache)
+
+// Animation always running for bg
+requestAnimationFrame(function bgLoop(ts) {
+  if (!isPlaying && CW && CH) drawBg();
+  requestAnimationFrame(bgLoop);
+});
+
+// Pre-load piano samples on first user interaction (browsers require a gesture)
+function eagerLoadPiano() {
+  if (typeof Tone === 'undefined') return;
+  if (Tone.context.state !== 'running') Tone.start();
+  getAudio();
+  document.removeEventListener('click', eagerLoadPiano);
+  document.removeEventListener('keydown', eagerLoadPiano);
+}
+document.addEventListener('click', eagerLoadPiano);
+document.addEventListener('keydown', eagerLoadPiano);
+</script>
+</body>
+</html>
